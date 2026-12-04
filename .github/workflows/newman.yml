@@ -1,0 +1,152 @@
+name: API regression (Newman)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "collections/**"
+      - ".github/workflows/newman.yml"
+      - "scripts/jira-gate.sh"
+  schedule:
+    # Mondays 07:00 UTC; runs only if the Jira gate finds tickets.
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+    inputs:
+      jira_gate:
+        description: "Check Jira first, like the weekly schedule (needs JIRA_EMAIL and JIRA_API_TOKEN secrets)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: newman-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  JIRA_BASE_URL: https://quitcode-team.atlassian.net
+  # Label and status spelled exactly as in Jira project KAN (status id 10005).
+  JIRA_JQL: 'project = KAN AND labels = "api-testing" AND status = "Ready for QA" ORDER BY key ASC'
+
+jobs:
+  jira-gate:
+    name: Jira gate (Ready for QA tickets)
+    # Only the weekly schedule and a manual run with jira_gate=true check Jira.
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.jira_gate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      should_run: ${{ steps.gate.outputs.should_run }}
+      ticket_count: ${{ steps.gate.outputs.ticket_count }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Verify Jira login and search tickets
+        id: gate
+        env:
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+        run: bash scripts/jira-gate.sh
+
+  newman:
+    name: Run Petstore collection
+    needs: jira-gate
+    # Push and plain manual runs: gate is skipped, run the regression.
+    # Gated runs: only when the gate succeeded and found tickets.
+    if: >-
+      !cancelled() && (
+        needs.jira-gate.result == 'skipped' ||
+        (needs.jira-gate.result == 'success' && needs.jira-gate.outputs.should_run == 'true')
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      report_ready: ${{ steps.report.outputs.ready }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v7
+        with:
+          node-version: 20
+
+      - name: Install Newman 6 and HTML reporter
+        run: npm install --global newman@6 newman-reporter-htmlextra@1
+
+      - name: Run collection
+        id: newman
+        run: >-
+          newman run collections/petstore-collection.json
+          --reporters cli,json,htmlextra
+          --reporter-json-export results/newman-report.json
+          --reporter-htmlextra-export reports/index.html
+          --reporter-htmlextra-title "Petstore API regression #${{ github.run_number }}"
+          --reporter-htmlextra-browserTitle "Petstore API regression"
+          --color on
+
+      # Newman "really ran" = its step executed (pass or fail) and wrote both reports.
+      - name: Check that Newman produced reports
+        id: report
+        if: always()
+        env:
+          NEWMAN_OUTCOME: ${{ steps.newman.outcome }}
+        run: |
+          if [[ "$NEWMAN_OUTCOME" =~ ^(success|failure)$ && -s reports/index.html && -s results/newman-report.json ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Newman did not produce reports (step outcome: $NEWMAN_OUTCOME)."
+          fi
+
+      # Uploads run even when assertions fail (newman exits 1).
+      - name: Upload JSON report
+        if: always() && steps.report.outputs.ready == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: newman-report-json-${{ github.run_number }}
+          path: results/newman-report.json
+          retention-days: 30
+
+      - name: Upload HTML report
+        if: always() && steps.report.outputs.ready == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: newman-report-html-${{ github.run_number }}
+          path: reports/index.html
+          retention-days: 30
+
+      - name: Package HTML report for GitHub Pages
+        if: always() && steps.report.outputs.ready == 'true' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: reports
+
+  publish-report:
+    name: Publish HTML report to GitHub Pages
+    needs: newman
+    # Only on main and only when Newman really ran (also when assertions failed).
+    if: >-
+      !cancelled() &&
+      github.ref == 'refs/heads/main' &&
+      needs.newman.outputs.report_ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
