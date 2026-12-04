@@ -1,0 +1,486 @@
+{
+  "info": {
+    "name": "Petstore API Regression",
+    "description": "Pet lifecycle regression for Swagger Petstore v3 (OpenAPI 1.0.27): create, read, update, read, delete, verify deletion. Test data is generated per run and the created pet is deleted at the end.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Create pet",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Unique, generated test data: no fixed IDs or names.",
+              "const rand = (max) => Math.floor(Math.random() * max);",
+              "// 13-digit timestamp + 3 random digits: unique per run, still a safe JS integer (< 2^53).",
+              "const petId = Number(`${Date.now()}${String(rand(1000)).padStart(3, '0')}`);",
+              "const suffix = Math.random().toString(36).slice(2, 10);",
+              "const statuses = ['available', 'pending', 'sold'];",
+              "",
+              "const pet = {",
+              "    id: petId,",
+              "    name: `qa-pet-${suffix}`,",
+              "    category: { id: 1 + rand(1000000), name: `qa-category-${suffix}` },",
+              "    photoUrls: [`https://example.com/qa/${suffix}.jpg`],",
+              "    tags: [{ id: 1 + rand(1000000), name: `qa-tag-${suffix}` }],",
+              "    status: statuses[rand(statuses.length)]",
+              "};",
+              "",
+              "pm.collectionVariables.set('petId', String(petId));",
+              "pm.collectionVariables.set('createdPet', JSON.stringify(pet));",
+              "pm.collectionVariables.unset('updatedPet');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200 (addPet: Successful operation)', () => {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "const schema = JSON.parse(pm.collectionVariables.get('petSchema'));",
+              "const expected = JSON.parse(pm.collectionVariables.get('createdPet'));",
+              "let body = null;",
+              "try { body = pm.response.json(); } catch (e) { /* asserted below */ }",
+              "",
+              "pm.test('Content-Type is application/json', () => {",
+              "    pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/json');",
+              "});",
+              "pm.test('Response body matches the Pet schema', () => {",
+              "    pm.expect(body, 'JSON body').to.be.an('object');",
+              "    pm.response.to.have.jsonSchema(schema);",
+              "});",
+              "pm.test('Pet data matches createdPet', () => {",
+              "    pm.expect(body, 'JSON body').to.be.an('object');",
+              "    pm.expect(body.id, 'id').to.eql(expected.id);",
+              "    pm.expect(body.name, 'name').to.eql(expected.name);",
+              "    pm.expect(body.status, 'status').to.eql(expected.status);",
+              "    pm.expect(body.category, 'category').to.eql(expected.category);",
+              "    pm.expect(body.photoUrls, 'photoUrls').to.eql(expected.photoUrls);",
+              "    pm.expect(body.tags, 'tags').to.eql(expected.tags);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/pet",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "pet"
+          ]
+        },
+        "description": "POST /pet (addPet). Expected 200 with the created Pet.",
+        "body": {
+          "mode": "raw",
+          "raw": "{{createdPet}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "2. Get pet",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200 (getPetById: Successful operation)', () => {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "const schema = JSON.parse(pm.collectionVariables.get('petSchema'));",
+              "const expected = JSON.parse(pm.collectionVariables.get('createdPet'));",
+              "let body = null;",
+              "try { body = pm.response.json(); } catch (e) { /* asserted below */ }",
+              "",
+              "pm.test('Content-Type is application/json', () => {",
+              "    pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/json');",
+              "});",
+              "pm.test('Response body matches the Pet schema', () => {",
+              "    pm.expect(body, 'JSON body').to.be.an('object');",
+              "    pm.response.to.have.jsonSchema(schema);",
+              "});",
+              "pm.test('Pet data matches createdPet', () => {",
+              "    pm.expect(body, 'JSON body').to.be.an('object');",
+              "    pm.expect(body.id, 'id').to.eql(expected.id);",
+              "    pm.expect(body.name, 'name').to.eql(expected.name);",
+              "    pm.expect(body.status, 'status').to.eql(expected.status);",
+              "    pm.expect(body.category, 'category').to.eql(expected.category);",
+              "    pm.expect(body.photoUrls, 'photoUrls').to.eql(expected.photoUrls);",
+              "    pm.expect(body.tags, 'tags').to.eql(expected.tags);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/pet/{{petId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "pet",
+            "{{petId}}"
+          ]
+        },
+        "description": "GET /pet/{petId} (getPetById). Expected 200 with the pet exactly as created."
+      },
+      "response": []
+    },
+    {
+      "name": "3. Update pet",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Build the update from the created pet: change every mutable field.",
+              "const created = JSON.parse(pm.collectionVariables.get('createdPet'));",
+              "const suffix = Math.random().toString(36).slice(2, 10);",
+              "const statuses = ['available', 'pending', 'sold'].filter((s) => s !== created.status);",
+              "",
+              "const updated = {",
+              "    id: created.id,",
+              "    name: `${created.name}-upd-${suffix}`,",
+              "    category: { id: created.category.id + 1, name: `${created.category.name}-upd` },",
+              "    photoUrls: [...created.photoUrls, `https://example.com/qa/${suffix}-upd.jpg`],",
+              "    tags: [...created.tags, { id: created.tags[0].id + 1, name: `qa-tag-upd-${suffix}` }],",
+              "    status: statuses[Math.floor(Math.random() * statuses.length)]",
+              "};",
+              "pm.collectionVariables.set('updatedPet', JSON.stringify(updated));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200 (updatePet: Successful operation)', () => {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "const schema = JSON.parse(pm.collectionVariables.get('petSchema'));",
+              "const expected = JSON.parse(pm.collectionVariables.get('updatedPet'));",
+              "let body = null;",
+              "try { body = pm.response.json(); } catch (e) { /* asserted below */ }",
+              "",
+              "pm.test('Content-Type is application/json', () => {",
+              "    pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/json');",
+              "});",
+              "pm.test('Response body matches the Pet schema', () => {",
+              "    pm.expect(body, 'JSON body').to.be.an('object');",
+              "    pm.response.to.have.jsonSchema(schema);",
+              "});",
+              "pm.test('Pet data matches updatedPet', () => {",
+              "    pm.expect(body, 'JSON body').to.be.an('object');",
+              "    pm.expect(body.id, 'id').to.eql(expected.id);",
+              "    pm.expect(body.name, 'name').to.eql(expected.name);",
+              "    pm.expect(body.status, 'status').to.eql(expected.status);",
+              "    pm.expect(body.category, 'category').to.eql(expected.category);",
+              "    pm.expect(body.photoUrls, 'photoUrls').to.eql(expected.photoUrls);",
+              "    pm.expect(body.tags, 'tags').to.eql(expected.tags);",
+              "});",
+              "",
+              "pm.test('Update actually changed the pet', () => {",
+              "    const created = JSON.parse(pm.collectionVariables.get('createdPet'));",
+              "    pm.expect(body, 'JSON body').to.be.an('object');",
+              "    pm.expect(body.name).to.not.eql(created.name);",
+              "    pm.expect(body.status).to.not.eql(created.status);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/pet",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "pet"
+          ]
+        },
+        "description": "PUT /pet (updatePet). Expected 200 with the updated Pet.",
+        "body": {
+          "mode": "raw",
+          "raw": "{{updatedPet}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "4. Get updated pet",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200 (getPetById: Successful operation)', () => {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "const schema = JSON.parse(pm.collectionVariables.get('petSchema'));",
+              "const expected = JSON.parse(pm.collectionVariables.get('updatedPet'));",
+              "let body = null;",
+              "try { body = pm.response.json(); } catch (e) { /* asserted below */ }",
+              "",
+              "pm.test('Content-Type is application/json', () => {",
+              "    pm.expect(pm.response.headers.get('Content-Type') || '').to.include('application/json');",
+              "});",
+              "pm.test('Response body matches the Pet schema', () => {",
+              "    pm.expect(body, 'JSON body').to.be.an('object');",
+              "    pm.response.to.have.jsonSchema(schema);",
+              "});",
+              "pm.test('Pet data matches updatedPet', () => {",
+              "    pm.expect(body, 'JSON body').to.be.an('object');",
+              "    pm.expect(body.id, 'id').to.eql(expected.id);",
+              "    pm.expect(body.name, 'name').to.eql(expected.name);",
+              "    pm.expect(body.status, 'status').to.eql(expected.status);",
+              "    pm.expect(body.category, 'category').to.eql(expected.category);",
+              "    pm.expect(body.photoUrls, 'photoUrls').to.eql(expected.photoUrls);",
+              "    pm.expect(body.tags, 'tags').to.eql(expected.tags);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/pet/{{petId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "pet",
+            "{{petId}}"
+          ]
+        },
+        "description": "GET /pet/{petId} (getPetById). Expected 200 with the updated data persisted."
+      },
+      "response": []
+    },
+    {
+      "name": "5. Delete pet",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200 (deletePet: Pet deleted)', () => {",
+              "    pm.response.to.have.status(200);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/pet/{{petId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "pet",
+            "{{petId}}"
+          ]
+        },
+        "description": "DELETE /pet/{petId} (deletePet). Expected 200 (Pet deleted)."
+      },
+      "response": []
+    },
+    {
+      "name": "6. Verify deletion",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const petId = pm.collectionVariables.get('petId');",
+              "",
+              "pm.test('Status code is 404 (getPetById: Pet not found)', () => {",
+              "    pm.response.to.have.status(404);",
+              "});",
+              "",
+              "// Safety net: if the pet still exists, delete it so the run never leaves data behind.",
+              "if (pm.response.code === 200) {",
+              "    pm.sendRequest({",
+              "        url: `${pm.variables.get('baseUrl')}/pet/${petId}`,",
+              "        method: 'DELETE'",
+              "    }, (err, res) => {",
+              "        console.log(`Cleanup retry for pet ${petId}:`, err || res.code);",
+              "    });",
+              "}",
+              "",
+              "// Clear run-scoped variables so nothing from this run leaks into the next one.",
+              "['petId', 'createdPet', 'updatedPet', 'petSchema'].forEach((v) => pm.collectionVariables.unset(v));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/pet/{{petId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "pet",
+            "{{petId}}"
+          ]
+        },
+        "description": "GET /pet/{petId} after delete. Expected 404 (Pet not found). Retries cleanup if the pet still exists."
+      },
+      "response": []
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// JSON Schemas built from OpenAPI components.schemas (Pet, Category, Tag), spec v1.0.27.",
+          "// Set before every request so tests can read them from collection variables.",
+          "const idSchema = { type: 'integer' };",
+          "const categorySchema = {",
+          "    type: 'object',",
+          "    properties: { id: idSchema, name: { type: 'string' } }",
+          "};",
+          "const tagSchema = {",
+          "    type: 'object',",
+          "    properties: { id: idSchema, name: { type: 'string' } }",
+          "};",
+          "const petSchema = {",
+          "    type: 'object',",
+          "    required: ['name', 'photoUrls'],",
+          "    properties: {",
+          "        id: idSchema,",
+          "        name: { type: 'string' },",
+          "        category: categorySchema,",
+          "        photoUrls: { type: 'array', items: { type: 'string' } },",
+          "        tags: { type: 'array', items: tagSchema },",
+          "        status: { type: 'string', enum: ['available', 'pending', 'sold'] }",
+          "    }",
+          "};",
+          "pm.collectionVariables.set('petSchema', JSON.stringify(petSchema));"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test(`[${pm.info.requestName}] response time is under 5000 ms`, () => {",
+          "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+          "});"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://petstore3.swagger.io/api/v3",
+      "type": "string"
+    },
+    {
+      "key": "petId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "createdPet",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "updatedPet",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "petSchema",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}

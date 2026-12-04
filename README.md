@@ -1,0 +1,66 @@
+# ai-api-testing
+
+API-регресія для публічного [Swagger Petstore v3](https://petstore3.swagger.io/)
+(`https://petstore3.swagger.io/api/v3`, специфікація: [openapi.json](https://petstore3.swagger.io/api/v3/openapi.json)).
+
+## Що всередині
+
+```
+collections/petstore-collection.json   Postman-колекція (v2.1)
+results/                               машинні результати прогонів (JUnit XML), не комітяться
+reports/                               HTML-звіти, не комітяться
+```
+
+Колекція перевіряє повний життєвий цикл тварини (`/pet`):
+
+| # | Запит | Очікуваний статус (за OpenAPI) |
+|---|-------|--------------------------------|
+| 1 | `POST /pet`: створити | 200 Successful operation |
+| 2 | `GET /pet/{petId}`: отримати | 200 Successful operation |
+| 3 | `PUT /pet`: оновити | 200 Successful operation |
+| 4 | `GET /pet/{petId}`: перевірити оновлення | 200 Successful operation |
+| 5 | `DELETE /pet/{petId}`: видалити | 200 Pet deleted |
+| 6 | `GET /pet/{petId}`: перевірити видалення | 404 Pet not found |
+
+Що перевіряє кожен запит:
+- **статус** відповідає документації;
+- **схема**: тіло відповіді валідується JSON Schema, побудованою з `components.schemas.Pet` (`Category`, `Tag`, enum `status`);
+- **узгодженість даних**: `id`, `name`, `status`, `category`, `photoUrls`, `tags` збігаються з тим, що відправили (після оновлення збігаються з новими даними, і зміни реально застосовані);
+- час відповіді менший за 5 с (перевірка на рівні колекції).
+
+**Тестові дані.** Фіксованих даних немає. Pre-request запиту «Create pet» генерує унікальний `petId`
+(timestamp + випадкові цифри) і випадкові name/category/tags/status.
+
+**Прибирання.** Запит 5 видаляє створену тварину. Якщо запит 6 бачить, що вона досі існує, він видаляє її ще раз.
+Наприкінці прогону колекція очищає свої тимчасові змінні.
+
+`baseUrl` задано змінною колекції. Щоб запустити проти іншого середовища, перевизначте її через `--env-var`.
+
+## Як запустити
+
+Потрібен Node.js 18+.
+
+```bash
+npm install -g newman newman-reporter-htmlextra
+
+newman run collections/petstore-collection.json \
+  --reporters cli,junit,htmlextra \
+  --reporter-junit-export results/junit.xml \
+  --reporter-htmlextra-export reports/report.html
+```
+
+У PowerShell замініть `\` в кінці рядків на `` ` `` або запишіть команду в один рядок.
+
+Інший сервер:
+
+```bash
+newman run collections/petstore-collection.json --env-var "baseUrl=http://localhost:8080/api/v3"
+```
+
+У Postman: **Import** → `collections/petstore-collection.json` → **Run collection**.
+Запити залежать один від одного, тому запускайте всю колекцію по порядку, а не окремі запити.
+
+## Примітки
+
+- Petstore — публічна демо-інсталяція: її стан спільний і час від часу скидається, можливі поодинокі збої з боку сервера.
+- Звіти та результати лежать у `results/` і `reports/` і в git не потрапляють (див. `.gitignore`).
