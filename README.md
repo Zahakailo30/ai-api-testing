@@ -70,20 +70,69 @@ newman run collections/petstore-collection.json --env-var "baseUrl=http://localh
 
 Workflow `.github/workflows/newman.yml` (**API regression (Newman)**):
 
-- **Коли запускається:** на push у `main`, якщо змінилась колекція (`collections/**`) або сам workflow,
-  і вручну: **Actions → API regression (Newman) → Run workflow**.
-- **Що робить:** Node 20, `newman@6` + `newman-reporter-htmlextra`, репортери `cli`, `json`, `htmlextra`.
+### Коли запускається
+
+| Подія | Перевірка Jira | Регресія |
+|-------|----------------|----------|
+| push у `main`, якщо змінились `collections/**`, `scripts/jira-gate.sh` або сам workflow | ні | завжди |
+| вручну: **Actions → API regression (Newman) → Run workflow** | ні | завжди |
+| вручну з прапорцем **jira_gate** | так | лише якщо є тікети |
+| за розкладом: щопонеділка о 07:00 UTC (`0 7 * * 1`) | так | лише якщо є тікети |
+
+### Jira gate
+
+Job `jira-gate` (скрипт `scripts/jira-gate.sh`) запускається перед регресією лише для розкладу та ручного запуску з `jira_gate`:
+
+1. Якщо секрету `JIRA_EMAIL` або `JIRA_API_TOKEN` немає, job падає з явною помилкою. Запуск за розкладом
+   без секретів стає червоним, а не пропускається мовчки.
+2. Вхід перевіряється через `GET /rest/api/3/myself`: потрібні HTTP 200, `accountId`, `accountType = atlassian`,
+   `active = true` і, якщо Jira його повертає, email, що збігається з `JIRA_EMAIL`. Без цієї перевірки неправильний
+   вхід виглядав би як успіх: Jira може відповісти на пошук анонімно (200 і 0 тікетів).
+3. Тікети шукаються через `GET /rest/api/3/search/jql` (усі сторінки) за JQL:
+   ```
+   project = KAN AND labels = "api-testing" AND status = "Ready for QA" ORDER BY key ASC
+   ```
+   Лейбл і статус написані так, як вони є в Jira-проєкті KAN (статус `Ready for QA`, id 10005).
+   Сайт і JQL задано в `env` workflow (`JIRA_BASE_URL`, `JIRA_JQL`).
+4. Знайдені тікети з посиланнями записуються в summary запуску. Якщо тікетів немає, регресія пропускається
+   (запуск зелений, у summary написано чому).
+
+### Секрети
+
+**Settings → Secrets and variables → Actions → Repository secrets**, або з терміналу:
+
+```bash
+gh secret set JIRA_EMAIL --repo Zahakailo30/ai-api-testing
+gh secret set JIRA_API_TOKEN --repo Zahakailo30/ai-api-testing
+```
+
+`gh` попросить вставити значення, тож воно не потрапить в історію команд.
+
+- `JIRA_EMAIL`: email Atlassian-акаунта, якому належить токен. Цей акаунт має бачити проєкт KAN.
+- `JIRA_API_TOKEN`: API-токен цього акаунта: <https://id.atlassian.com/manage-profile/security/api-tokens> → **Create API token**
+  (звичайний токен, не «with scopes»: токени зі скоупами працюють лише через `api.atlassian.com`).
+
+### Звіти
+
+- **Що робить регресія:** Node 20, `newman@6` + `newman-reporter-htmlextra`, репортери `cli`, `json`, `htmlextra`.
 - **Артефакти прогону** (зберігаються 30 днів, завантажуються навіть коли assertions падають):
   - `newman-report-json-<номер прогону>`: `newman-report.json`;
   - `newman-report-html-<номер прогону>`: `index.html`.
-- **GitHub Pages:** для прогонів на `main` окремий job `publish-report` публікує HTML-звіт через
-  `actions/deploy-pages`, теж навіть коли assertions падають. Останній звіт:
-  <https://zahakailo30.github.io/ai-api-testing/>
+- **GitHub Pages:** на `main` окремий job `publish-report` публікує HTML-звіт через `actions/deploy-pages`.
+  Він працює лише тоді, коли Newman справді відпрацював (крок виконався й записав обидва звіти), зокрема коли
+  assertions падають. Якщо регресію пропущено gate'ом або Newman не запустився, на Pages лишається попередній звіт.
+  Останній звіт: <https://zahakailo30.github.io/ai-api-testing/>
 
 Job `Run Petstore collection` стає червоним, якщо хоч одна перевірка впала, тому падіння видно у списку прогонів,
 а звіт однаково публікується.
 
 Pages має бути увімкнено в **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+
+### Обмеження розкладу GitHub
+
+- Розклад працює лише з дефолтної гілки (`main`); у години пік GitHub може запустити його із запізненням.
+- У публічних репозиторіях GitHub вимикає scheduled workflows після 60 днів без активності в репозиторії.
+  Тоді увімкніть workflow знову на вкладці **Actions**.
 
 ## Примітки
 
