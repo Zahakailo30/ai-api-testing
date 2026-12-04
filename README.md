@@ -49,7 +49,13 @@ newman run collections/petstore-collection.json \
   --reporter-htmlextra-export reports/report.html
 ```
 
-У PowerShell замініть `\` в кінці рядків на `` ` `` або запишіть команду в один рядок.
+PowerShell (список репортерів обов'язково в лапках, інакше PowerShell розіб'є його на масив):
+
+```powershell
+newman run collections/petstore-collection.json --reporters "cli,junit,htmlextra" --reporter-junit-export results/junit.xml --reporter-htmlextra-export reports/report.html
+```
+
+Попередження `DeprecationWarning: fs.F_OK is deprecated` на Node 24 походить від самого newman і на результат не впливає.
 
 Інший сервер:
 
