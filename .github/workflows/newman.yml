@@ -30,21 +30,62 @@ jobs:
         with:
           node-version: 20
 
-      - name: Install Newman 6
-        run: npm install --global newman@6
+      - name: Install Newman 6 and HTML reporter
+        run: npm install --global newman@6 newman-reporter-htmlextra@1
 
       - name: Run collection
         run: >-
           newman run collections/petstore-collection.json
-          --reporters cli,json
+          --reporters cli,json,htmlextra
           --reporter-json-export results/newman-report.json
+          --reporter-htmlextra-export reports/index.html
+          --reporter-htmlextra-title "Petstore API regression #${{ github.run_number }}"
+          --reporter-htmlextra-browserTitle "Petstore API regression"
           --color on
 
+      # Every upload below runs even when assertions fail (newman exits 1).
       - name: Upload JSON report
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: newman-report-${{ github.run_number }}
+          name: newman-report-json-${{ github.run_number }}
           path: results/newman-report.json
           if-no-files-found: warn
           retention-days: 30
+
+      - name: Upload HTML report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: newman-report-html-${{ github.run_number }}
+          path: reports/index.html
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Package HTML report for GitHub Pages
+        if: always() && github.ref == 'refs/heads/main' && hashFiles('reports/index.html') != ''
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: reports
+
+  publish-report:
+    name: Publish HTML report to GitHub Pages
+    needs: newman
+    # Publish on main even when assertions failed; skip if the run was cancelled.
+    if: always() && github.ref == 'refs/heads/main' && needs.newman.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

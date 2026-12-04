@@ -66,6 +66,25 @@ newman run collections/petstore-collection.json --env-var "baseUrl=http://localh
 У Postman: **Import** → `collections/petstore-collection.json` → **Run collection**.
 Запити залежать один від одного, тому запускайте всю колекцію по порядку, а не окремі запити.
 
+## CI: GitHub Actions
+
+Workflow `.github/workflows/newman.yml` (**API regression (Newman)**):
+
+- **Коли запускається:** на push у `main`, якщо змінилась колекція (`collections/**`) або сам workflow,
+  і вручну: **Actions → API regression (Newman) → Run workflow**.
+- **Що робить:** Node 20, `newman@6` + `newman-reporter-htmlextra`, репортери `cli`, `json`, `htmlextra`.
+- **Артефакти прогону** (зберігаються 30 днів, завантажуються навіть коли assertions падають):
+  - `newman-report-json-<номер прогону>`: `newman-report.json`;
+  - `newman-report-html-<номер прогону>`: `index.html`.
+- **GitHub Pages:** для прогонів на `main` окремий job `publish-report` публікує HTML-звіт через
+  `actions/deploy-pages`, теж навіть коли assertions падають. Останній звіт:
+  <https://zahakailo30.github.io/ai-api-testing/>
+
+Job `Run Petstore collection` стає червоним, якщо хоч одна перевірка впала, тому падіння видно у списку прогонів,
+а звіт однаково публікується.
+
+Pages має бути увімкнено в **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+
 ## Примітки
 
 - Petstore — публічна демо-інсталяція: її стан спільний і час від часу скидається, можливі поодинокі збої з боку сервера.
